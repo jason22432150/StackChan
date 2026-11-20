@@ -107,9 +107,7 @@ void CompanionExecutor::apply_animation(std::string_view name)
     } else {
         apply_expression("neutral");
     }
-    if (GetStackChan().hasAvatar()) {
-        GetStackChan().avatar().setSpeech(_current_animation);
-    }
+    // 不把動畫名寫進說話泡泡，避免與 STOP／狀態列擠在一起
 }
 
 void CompanionExecutor::apply_motion(float yaw_deg, float pitch_deg, int speed)

@@ -7,6 +7,7 @@ Mooncake 獨立 App：連線 Raspberry Pi Coordinator，顯示文字／表情／
 - 開啟時先 `startNetwork()`（與原廠 Avatar 相同），再連 Pi；避免 lwIP Invalid mbox 當機
 - WebSocket：`hello` / `hello.ok` / `heartbeat` / `ack`
 - 接收：`text.show`、`expression.set`、`animation.play`、`motion.set`、`state.set`、`stop`
+- UI：全螢幕臉為主；頂部精簡狀態、右下 STOP；字幕用 avatar 說話泡泡（不另疊 Label）
 - 觸控 **STOP**：先停本機馬達／字幕，再通知 Pi
 - Pi 離線：顯示 offline、本機 IdleMotion，自動重連；可回 Launcher
 - 退出：`device.mode=launcher`、關閉 socket、`resetAvatar`、停馬達

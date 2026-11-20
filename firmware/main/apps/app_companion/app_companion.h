@@ -35,10 +35,7 @@ private:
     using Button    = smooth_ui_toolkit::lvgl_cpp::Button;
 
     std::unique_ptr<Container> _root;
-    std::unique_ptr<Label> _title;
-    std::unique_ptr<Label> _status;
-    std::unique_ptr<Label> _subtitle;
-    std::unique_ptr<Label> _activity;
+    std::unique_ptr<Label> _status;  // 頂部精簡狀態；字幕改由 avatar 說話泡泡顯示
     std::unique_ptr<Button> _stop_button;
 
     std::unique_ptr<companion::CompanionClient> _client;

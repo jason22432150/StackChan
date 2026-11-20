@@ -189,37 +189,22 @@ void AppCompanion::create_ui()
     _root->setRadius(0);
     _root->removeFlag(LV_OBJ_FLAG_SCROLLABLE);
 
-    _title = std::make_unique<Label>(_root->get());
-    _title->setText("StackChan Companion");
-    _title->setTextColor(lv_color_hex(0xE8FFF7));
-    _title->align(LV_ALIGN_TOP_MID, 0, 28);
-
+    // 畫面以臉為主：只留頂部狀態＋右下 STOP，避免與眼睛／說話泡泡重疊
     _status = std::make_unique<Label>(_root->get());
     _status->setText("starting...");
     _status->setTextColor(lv_color_hex(0xA6D9CB));
     _status->setTextAlign(LV_TEXT_ALIGN_CENTER);
-    _status->align(LV_ALIGN_TOP_MID, 0, 56);
-
-    _activity = std::make_unique<Label>(_root->get());
-    _activity->setText("anim: idle");
-    _activity->setTextColor(lv_color_hex(0x7FCFB8));
-    _activity->setTextAlign(LV_TEXT_ALIGN_CENTER);
-    _activity->align(LV_ALIGN_BOTTOM_MID, 0, -72);
-
-    _subtitle = std::make_unique<Label>(_root->get());
-    _subtitle->setText("");
-    _subtitle->setWidth(280);
-    _subtitle->setTextColor(lv_color_hex(0xD7FFF2));
-    _subtitle->setTextAlign(LV_TEXT_ALIGN_CENTER);
-    _subtitle->align(LV_ALIGN_BOTTOM_MID, 0, -48);
+    _status->setWidth(300);
+    _status->align(LV_ALIGN_TOP_MID, 0, 26);
 
     _stop_button = std::make_unique<Button>(_root->get());
-    _stop_button->setSize(120, 40);
-    _stop_button->align(LV_ALIGN_BOTTOM_MID, 0, -8);
+    _stop_button->setSize(72, 32);
+    // 右下角，避開中央說話泡泡與底部 home 手勢帶
+    _stop_button->align(LV_ALIGN_BOTTOM_RIGHT, -8, -12);
     _stop_button->label().setText("STOP");
     _stop_button->onClick().connect([this]() { handle_stop_touch(); });
 
-    // home／status 改在 setup_avatar() 之後建立，避免被全螢幕臉蓋住
+    // home／status bar 在 setup_avatar() 之後建立
     _ui_ready = true;
 }
 
@@ -229,10 +214,7 @@ void AppCompanion::destroy_ui()
     view::destroy_home_indicator();
     view::destroy_status_bar();
     _stop_button.reset();
-    _subtitle.reset();
-    _activity.reset();
     _status.reset();
-    _title.reset();
     _root.reset();
     _ui_ready = false;
 }
@@ -241,11 +223,9 @@ void AppCompanion::setup_avatar()
 {
     LvglLockGuard lock;
     auto avatar = std::make_unique<avatar::DefaultAvatar>();
-    // 掛在 _root 下（非 screen），才能用 raise_overlays 把 STOP／狀態提到臉之上；
-    // home indicator 仍建在 screen，並在 avatar 之後建立以保持最上層。
+    // 掛在 _root：可把狀態／STOP raise 到臉之上；home 仍建在 screen
     avatar->init(_root ? _root->get() : lv_screen_active());
     if (auto* panel = avatar->getPanel()) {
-        // 不攔截觸控，讓 STOP 與底部上滑手勢可運作
         panel->removeFlag(LV_OBJ_FLAG_CLICKABLE);
     }
     GetStackChan().attachAvatar(std::move(avatar));
@@ -256,18 +236,8 @@ void AppCompanion::setup_avatar()
 
 void AppCompanion::raise_overlays()
 {
-    // 將狀態／STOP 提到臉之上；home indicator 另於呼叫端建立
-    if (_title) {
-        _title->moveForeground();
-    }
     if (_status) {
         _status->moveForeground();
-    }
-    if (_activity) {
-        _activity->moveForeground();
-    }
-    if (_subtitle) {
-        _subtitle->moveForeground();
     }
     if (_stop_button) {
         _stop_button->moveForeground();
@@ -305,9 +275,6 @@ void AppCompanion::handle_stop_touch()
     {
         LvglLockGuard lock;
         _executor.stopAll("touch");
-        if (_subtitle) {
-            _subtitle->setText("");
-        }
         refresh_status_labels_locked();
     }
     if (_client) {
@@ -323,18 +290,16 @@ void AppCompanion::drain_commands_locked()
     }
     Command cmd;
     // 限制單次處理數量，避免一次抽太多阻塞 UI（呼叫端已持 LVGL lock）
+    bool need_status = false;
     for (int i = 0; i < 8 && _client->popCommand(cmd); ++i) {
         if (cmd.type == MsgType::HelloOk || cmd.type == MsgType::Heartbeat || cmd.type == MsgType::Ack) {
             continue;
         }
         _executor.apply(cmd);
-        if (_subtitle && !_executor.subtitle().empty()) {
-            _subtitle->setText(_executor.subtitle().c_str());
-        }
-        if (_activity) {
-            auto line = std::string("anim: ") + _executor.currentAnimation() + " / " + _executor.currentExpression();
-            _activity->setText(line.c_str());
-        }
+        need_status = true;
+    }
+    if (need_status) {
+        refresh_status_labels_locked();
     }
 }
 
@@ -344,10 +309,12 @@ void AppCompanion::refresh_status_labels_locked()
         return;
     }
     const auto link = _client ? _client->linkState() : LinkState::Idle;
-    char buf[160];
-    std::snprintf(buf, sizeof(buf), "Pi: %s\nstate: %s\nmissed hb: %u", LinkStateLabel(link),
+    char buf[192];
+    // 兩行緊湊狀態，放在狀態列下方，不佔臉中央
+    std::snprintf(buf, sizeof(buf), "Pi:%s %s hb:%u\n%s / %s", LinkStateLabel(link),
                   _executor.deviceState().c_str(),
-                  _client ? static_cast<unsigned>(_client->missedHeartbeats()) : 0u);
+                  _client ? static_cast<unsigned>(_client->missedHeartbeats()) : 0u,
+                  _executor.currentAnimation().c_str(), _executor.currentExpression().c_str());
     _status->setText(buf);
 }
 
