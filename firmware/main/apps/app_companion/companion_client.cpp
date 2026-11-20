@@ -131,7 +131,8 @@ void CompanionClient::connect_task_entry(void* arg)
 {
     auto* self = static_cast<CompanionClient*>(arg);
     self->connect_worker();
-    // 先通知 join，再自刪；_connect_task 由 join 端清空，避免雙寫競態
+    // 自然結束（成功／失敗）也要清 handle，否則 isConnectInFlight 永遠 true、永遠 skip retry
+    self->_connect_task = nullptr;
     if (self->_connect_done_sem) {
         xSemaphoreGive(self->_connect_done_sem);
     }
