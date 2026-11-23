@@ -102,7 +102,10 @@ class AudioPipeline:
             if self._generation != gen or self._turn is None or self._turn.cancelled or self._turn.turn_id != turn_id:
                 logger.info("drop stale reply for %s", turn_id)
                 return
-            downlink_id = (self._turn.uplink_stream_id + 1) & 0xFFFFFFFF
+            # 限制在正 int32，避免裝置端 ArduinoJson 以 int 解析失敗變成 0（有字幕無聲）
+            downlink_id = (int(self._turn.uplink_stream_id) + 1) & 0x7FFFFFFF
+            if downlink_id == 0:
+                downlink_id = 1
             self._turn.downlink_stream_id = downlink_id
 
         await push_json(make_envelope("state.set", {"state": "SPEAKING"}).to_dict())
@@ -186,10 +189,11 @@ def mock_stt(pcm: bytes, *, sample_rate: int) -> str:
 
 def mock_tts_pcm(text: str, *, sample_rate: int = 24000) -> bytes:
     """產生短促可聽的正弦波 PCM，長度與文字相關；不存檔、不連外。"""
-    duration_s = min(2.5, 0.35 + 0.04 * len(text))
+    # 至少約 1.2s，振幅拉高，方便實機確認喇叭路徑（仍遠低於滿幅避免爆音）
+    duration_s = min(2.5, max(1.2, 0.45 + 0.04 * len(text)))
     n = int(sample_rate * duration_s)
-    freq = 440.0
-    amp = 4000
+    freq = 880.0
+    amp = 20000
     out = bytearray()
     for i in range(n):
         # 簡單 ADSR 避免爆音

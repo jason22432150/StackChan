@@ -132,10 +132,8 @@ void AppCompanion::onRunning()
         }
     }
 
-    // 音訊影格入隊不需 LVGL lock，避免拉長持鎖時間
-    drain_audio_frames();
-
-    // 與原廠 Avatar 相同：整段 UI／avatar 更新持 LVGL lock，避免無鎖 setPos 拖死 CPU0
+    // 必須先處理 audio.begin（設定 downlink stream_id），再收二進位影格；
+    // 否則影格會因 stream_id 不符被丟棄 → 有字幕無聲音。
     {
         LvglLockGuard lock;
         drain_commands_locked();
@@ -155,6 +153,7 @@ void AppCompanion::onRunning()
             refresh_status_labels_locked();
         }
     }
+    drain_audio_frames();
 }
 
 void AppCompanion::onClose()

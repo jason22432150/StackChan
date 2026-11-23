@@ -157,7 +157,8 @@ std::optional<Command> ParseCommand(std::string_view json, std::string* error_co
             cmd.name = payload["action"].is<const char*>() ? payload["action"].as<const char*>() : "idle";
             break;
         case MsgType::AudioBegin:
-            cmd.stream_id   = payload["stream_id"] | 0;
+            // 必須用 uint32：`| 0`（int）會在 stream_id > INT_MAX 時失敗變成 0 → 影格全丟、有字幕無聲
+            cmd.stream_id   = payload["stream_id"].as<uint32_t>();
             cmd.sample_rate = payload["sample_rate"] | 24000;
             cmd.channels    = payload["channels"] | 1;
             if (payload["turn_id"].is<const char*>()) {
@@ -165,7 +166,7 @@ std::optional<Command> ParseCommand(std::string_view json, std::string* error_co
             }
             break;
         case MsgType::AudioEnd:
-            cmd.stream_id = payload["stream_id"] | 0;
+            cmd.stream_id = payload["stream_id"].as<uint32_t>();
             if (payload["turn_id"].is<const char*>()) {
                 cmd.turn_id = payload["turn_id"].as<const char*>();
             }

@@ -37,7 +37,8 @@ void AudioSession::startTalkCapture(uint32_t duration_ms)
     }
     // 新回合：先停下行
     stopAll("new_talk");
-    const uint32_t stream_id = static_cast<uint32_t>(esp_random() | 1u);
+    // 限制在正 int32 範圍，避免 JSON 端以 int 解析時變成 0
+    const uint32_t stream_id = (static_cast<uint32_t>(esp_random()) & 0x7fffffffu) | 1u;
     const uint32_t gen       = _generation.fetch_add(1) + 1;
     _uplink_stream_id.store(stream_id);
     _state.store(AudioSessionState::Listening);
@@ -134,6 +135,16 @@ void AudioSession::beginPlayback(uint32_t stream_id, uint32_t sample_rate)
     _playback_active.store(true);
     _state.store(AudioSessionState::Playing);
 
+    // 確保喇叭有可用音量（過低時才提高，避免「有播放無聲」）
+    if (auto* codec = Board::GetInstance().GetAudioCodec()) {
+        int vol = codec->output_volume();
+        if (vol < 50) {
+            vol = 70;
+            codec->SetOutputVolume(vol);
+        }
+        mclog::tagInfo(kTag, "beginPlayback stream={} vol={}", stream_id, vol);
+    }
+
     if (_playback_task == nullptr) {
         if (xTaskCreate(&AudioSession::playback_task_entry, "comp_play", 6144, this, 5, &_playback_task) != pdPASS) {
             _playback_task = nullptr;
@@ -147,8 +158,10 @@ void AudioSession::enqueuePlaybackFrame(AudioFrame frame)
     if (_stop_playback.load()) {
         return;
     }
-    if (frame.stream_id != _downlink_stream_id.load()) {
-        return;  // 過期／錯誤 stream
+    const uint32_t expect = _downlink_stream_id.load();
+    if (expect == 0 || frame.stream_id != expect) {
+        mclog::tagWarn(kTag, "drop frame stream={} expect={}", frame.stream_id, expect);
+        return;  // 尚未 begin、過期或 stream 不符
     }
     std::lock_guard<std::mutex> lock(_play_mutex);
     if (_play_queue.size() >= kMaxPlayQueue) {
