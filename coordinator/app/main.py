@@ -1,4 +1,4 @@
-"""FastAPI 入口：健康檢查、設定、裝置 WebSocket（Phase 1）。"""
+"""FastAPI 入口：健康檢查、設定、裝置 WebSocket／音訊（Phase 2）。"""
 
 from __future__ import annotations
 
@@ -42,6 +42,9 @@ async def lifespan(_app: FastAPI):
     settings = get_settings()
     _device_hub.expected_token = settings.device.token
     _device_hub.max_text_chars = settings.device.max_text_chars
+    _device_hub.active_provider = settings.llm.active_provider
+    _device_hub.pipeline.active_provider = settings.llm.active_provider
+    _device_hub.wake.keyword_name = settings.voice.keyword_name
     _storage = Storage(settings.storage.db_path)
     try:
         yield
@@ -66,7 +69,7 @@ async def health() -> dict[str, Any]:
         "ok": True,
         "service": "stackchan-companion-coordinator",
         "version": __version__,
-        "phase": 1,
+        "phase": 2,
         "active_llm_provider": settings.llm.active_provider,
         "providers": settings.llm.providers,
         "device": _device_hub.snapshot(),

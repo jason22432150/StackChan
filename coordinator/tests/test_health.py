@@ -8,7 +8,7 @@ def test_health_ok(client):
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True
-    assert body["phase"] == 1
+    assert body["phase"] == 2
     assert body["interest_count"] == 5
     assert body["schema_version"] == 1
     assert "provider_a" in body["providers"]

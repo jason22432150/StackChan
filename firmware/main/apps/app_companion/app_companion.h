@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #pragma once
+#include "companion_audio_session.h"
 #include "companion_client.h"
 #include "companion_executor.h"
 #include <mooncake.h>
@@ -13,12 +14,12 @@
 #include <string>
 
 /**
- * @brief StackChan Companion App（Phase 1：連線／UI／安全動作）
+ * @brief StackChan Companion App（Phase 2：連線／UI／雙向音訊骨架）
  *
  * - 連線 Pi WebSocket（hello／heartbeat）
  * - 顯示文字／表情／動畫標籤、限位轉頭
- * - 觸控 STOP；Pi 離線時本機待機
- * - 退出時關閉 socket、停止馬達、釋放 UI；不改 Xiaozhi
+ * - 觸控 TALK 收音上行；觸控 STOP 立即停播並取消回合
+ * - 退出時關閉 socket、釋放 Codec、停止馬達；不改 Xiaozhi、不寫 eFuse
  */
 class AppCompanion : public mooncake::AppAbility {
 public:
@@ -36,9 +37,11 @@ private:
 
     std::unique_ptr<Container> _root;
     std::unique_ptr<Label> _status;  // 頂部精簡狀態；字幕改由 avatar 說話泡泡顯示
+    std::unique_ptr<Button> _talk_button;
     std::unique_ptr<Button> _stop_button;
 
     std::unique_ptr<companion::CompanionClient> _client;
+    std::unique_ptr<companion::AudioSession> _audio;
     companion::CompanionExecutor _executor;
 
     uint32_t _status_tick_ms    = 0;
@@ -59,7 +62,9 @@ private:
     void raise_overlays();
     void teardown_avatar();
     void start_client();
+    void handle_talk_touch();
     void handle_stop_touch();
+    void drain_audio_frames();
     void drain_commands_locked();
     void refresh_status_labels_locked();
     void update_offline_idle_locked();

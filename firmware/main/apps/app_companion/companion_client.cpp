@@ -55,6 +55,7 @@ void CompanionClient::start(std::string ws_url, std::string token, std::string d
         std::lock_guard<std::mutex> lock(_mutex);
         _ws.reset();
         _queue.clear();
+        _audio_queue.clear();
         _session_id.clear();
     }
 
@@ -105,6 +106,7 @@ void CompanionClient::stop()
         std::lock_guard<std::mutex> lock(_mutex);
         _ws.reset();
         _queue.clear();
+        _audio_queue.clear();
         _session_id.clear();
     }
     set_link(LinkState::Idle);
@@ -147,6 +149,17 @@ void CompanionClient::sendText(const std::string& json)
     }
 }
 
+void CompanionClient::sendBinary(const uint8_t* data, size_t len)
+{
+    if (data == nullptr || len == 0) {
+        return;
+    }
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (_ws && _ws->IsConnected()) {
+        _ws->Send(data, len, true);
+    }
+}
+
 bool CompanionClient::popCommand(Command& out)
 {
     std::lock_guard<std::mutex> lock(_mutex);
@@ -155,6 +168,17 @@ bool CompanionClient::popCommand(Command& out)
     }
     out = std::move(_queue.front());
     _queue.pop_front();
+    return true;
+}
+
+bool CompanionClient::popAudioFrame(AudioFrame& out)
+{
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (_audio_queue.empty()) {
+        return false;
+    }
+    out = std::move(_audio_queue.front());
+    _audio_queue.pop_front();
     return true;
 }
 
@@ -255,7 +279,16 @@ void CompanionClient::connect_worker()
         if (_stop_requested.load() || _generation.load() != gen) {
             return;
         }
-        if (binary || data == nullptr || len == 0) {
+        if (data == nullptr || len == 0) {
+            return;
+        }
+        if (binary) {
+            auto frame = DecodeAudioFrame(reinterpret_cast<const uint8_t*>(data), len);
+            if (!frame) {
+                mclog::tagWarn(kTag, "drop bad audio frame len={}", len);
+                return;
+            }
+            enqueue_audio(std::move(*frame));
             return;
         }
         std::string json(data, len);
@@ -338,6 +371,15 @@ void CompanionClient::enqueue(Command cmd)
         _queue.pop_front();
     }
     _queue.push_back(std::move(cmd));
+}
+
+void CompanionClient::enqueue_audio(AudioFrame frame)
+{
+    std::lock_guard<std::mutex> lock(_mutex);
+    if (_audio_queue.size() >= kMaxQueueDepth) {
+        _audio_queue.pop_front();
+    }
+    _audio_queue.push_back(std::move(frame));
 }
 
 void CompanionClient::set_link(LinkState state)

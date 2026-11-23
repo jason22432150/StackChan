@@ -132,6 +132,9 @@ void AppCompanion::onRunning()
         }
     }
 
+    // 音訊影格入隊不需 LVGL lock，避免拉長持鎖時間
+    drain_audio_frames();
+
     // 與原廠 Avatar 相同：整段 UI／avatar 更新持 LVGL lock，避免無鎖 setPos 拖死 CPU0
     {
         LvglLockGuard lock;
@@ -157,8 +160,12 @@ void AppCompanion::onRunning()
 void AppCompanion::onClose()
 {
     mclog::tagInfo(getAppInfo().name, "on close");
-    // STOP 優先：先停本機動作，再斷線通知 Pi
+    // STOP 優先：先停本機動作／音訊，再斷線通知 Pi；釋放 Codec 給原廠
     _executor.stopAll("app_close");
+    if (_audio) {
+        _audio->releaseCodec();
+        _audio.reset();
+    }
     if (_client) {
         _client->stop();
         _client.reset();
@@ -197,6 +204,13 @@ void AppCompanion::create_ui()
     _status->setWidth(300);
     _status->align(LV_ALIGN_TOP_MID, 0, 26);
 
+    _talk_button = std::make_unique<Button>(_root->get());
+    _talk_button->setSize(72, 32);
+    // 左下角 TALK：觸控啟動收音（Phase 2 第一喚醒入口）
+    _talk_button->align(LV_ALIGN_BOTTOM_LEFT, 8, -12);
+    _talk_button->label().setText("TALK");
+    _talk_button->onClick().connect([this]() { handle_talk_touch(); });
+
     _stop_button = std::make_unique<Button>(_root->get());
     _stop_button->setSize(72, 32);
     // 右下角，避開中央說話泡泡與底部 home 手勢帶
@@ -214,6 +228,7 @@ void AppCompanion::destroy_ui()
     view::destroy_home_indicator();
     view::destroy_status_bar();
     _stop_button.reset();
+    _talk_button.reset();
     _status.reset();
     _root.reset();
     _ui_ready = false;
@@ -239,6 +254,9 @@ void AppCompanion::raise_overlays()
     if (_status) {
         _status->moveForeground();
     }
+    if (_talk_button) {
+        _talk_button->moveForeground();
+    }
     if (_stop_button) {
         _stop_button->moveForeground();
     }
@@ -263,23 +281,62 @@ void AppCompanion::start_client()
     if (!_client) {
         _client = std::make_unique<CompanionClient>();
     }
+    if (!_audio) {
+        _audio = std::make_unique<AudioSession>(*_client);
+    }
     const auto device_id = GetHAL().getFactoryMacString();
     // start() 內部會取消舊連線；不可在此同步 join，以免堵住 onRunning
     _client->start(_pi_ws_url, _pi_token, device_id);
     _last_link = _client->linkState();
 }
 
+void AppCompanion::handle_talk_touch()
+{
+    // 觸控 TALK：開始固定時長收音上行（需已連線；本機可先表達 LISTENING）
+    if (!_client || _client->linkState() != LinkState::Online) {
+        mclog::tagWarn(getAppInfo().name, "talk ignored: not online");
+        return;
+    }
+    if (!_audio) {
+        return;
+    }
+    {
+        LvglLockGuard lock;
+        Command listening;
+        listening.type  = MsgType::StateSet;
+        listening.state = "LISTENING";
+        _executor.apply(listening);
+        refresh_status_labels_locked();
+    }
+    _audio->startTalkCapture(3000);
+}
+
 void AppCompanion::handle_stop_touch()
 {
-    // 觸控 STOP：先停本機，再通知 Pi（即使離線也必須能停）
+    // 觸控 STOP：先立即停喇叭／收音，再停馬達，再通知 Pi（即使離線也必須能停）
+    if (_audio) {
+        _audio->stopAll("touch");
+    }
     {
         LvglLockGuard lock;
         _executor.stopAll("touch");
         refresh_status_labels_locked();
     }
     if (_client) {
+        _client->sendText(MakeDialogueCancelJson("", "touch"));
         _client->sendText(MakeStopJson("touch"));
         _client->sendText(MakeTouchJson("screen", "stop"));
+    }
+}
+
+void AppCompanion::drain_audio_frames()
+{
+    if (!_client || !_audio) {
+        return;
+    }
+    AudioFrame frame;
+    for (int i = 0; i < 16 && _client->popAudioFrame(frame); ++i) {
+        _audio->enqueuePlaybackFrame(std::move(frame));
     }
 }
 
@@ -294,6 +351,25 @@ void AppCompanion::drain_commands_locked()
     for (int i = 0; i < 8 && _client->popCommand(cmd); ++i) {
         if (cmd.type == MsgType::HelloOk || cmd.type == MsgType::Heartbeat || cmd.type == MsgType::Ack) {
             continue;
+        }
+        if (cmd.type == MsgType::AudioBegin) {
+            if (_audio) {
+                _audio->beginPlayback(cmd.stream_id, cmd.sample_rate);
+            }
+            need_status = true;
+            continue;
+        }
+        if (cmd.type == MsgType::AudioEnd) {
+            if (_audio) {
+                _audio->endPlayback(cmd.stream_id);
+            }
+            need_status = true;
+            continue;
+        }
+        if (cmd.type == MsgType::Stop) {
+            if (_audio) {
+                _audio->stopAll("remote_stop");
+            }
         }
         _executor.apply(cmd);
         need_status = true;

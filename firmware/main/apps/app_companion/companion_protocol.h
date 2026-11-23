@@ -38,6 +38,8 @@ enum class MsgType {
     StateSet,
     PetState,
     Stop,
+    AudioBegin,
+    AudioEnd,
     Error,
 };
 
@@ -48,10 +50,14 @@ struct Command {
     std::string name;
     std::string state;
     std::string session_id;
+    std::string turn_id;
     float yaw_deg          = 0;
     float pitch_deg        = 0;
     int speed              = 200;
     int duration_ms        = 0;
+    uint32_t stream_id     = 0;
+    uint32_t sample_rate   = 24000;
+    int channels           = 1;
     bool loop              = false;
     bool partial           = false;
     bool ok                = true;
@@ -68,5 +74,10 @@ std::string MakeStopJson(std::string_view reason);
 std::string MakeDeviceModeJson(std::string_view mode, bool active);
 std::string MakeTouchJson(std::string_view zone, std::string_view action);
 std::string MakeAckJson(std::string_view reply_to, bool ok);
+std::string MakeAudioBeginJson(uint32_t stream_id, uint32_t sample_rate, int channels, std::string_view reason);
+std::string MakeAudioEndJson(uint32_t stream_id, std::string_view reason);
+std::string MakeDialogueCancelJson(std::string_view turn_id, std::string_view reason);
+std::string MakeWakeDetectedJson(std::string_view source);
+std::string MakePlaybackDoneJson(uint32_t stream_id, std::string_view turn_id);
 
 }  // namespace companion

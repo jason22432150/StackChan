@@ -1,16 +1,17 @@
-# AppCompanion（Phase 1）
+# AppCompanion（Phase 2）
 
-Mooncake 獨立 App：連線 Raspberry Pi Coordinator，顯示文字／表情／活動，並執行安全範圍內的轉頭。
+Mooncake 獨立 App：連線 Raspberry Pi Coordinator，顯示文字／表情／活動，並執行安全範圍內的轉頭與雙向 PCM 音訊骨架。
 
 ## 能力（本階段）
 
 - 開啟時先 `startNetwork()`（與原廠 Avatar 相同），再連 Pi；避免 lwIP Invalid mbox 當機
 - WebSocket：`hello` / `hello.ok` / `heartbeat` / `ack`
-- 接收：`text.show`、`expression.set`、`animation.play`、`motion.set`、`state.set`、`stop`
-- UI：全螢幕臉為主；頂部精簡狀態、右下 STOP；字幕用 avatar 說話泡泡（不另疊 Label）
-- 觸控 **STOP**：先停本機馬達／字幕，再通知 Pi
+- 接收：`text.show`、`expression.set`、`animation.play`、`motion.set`、`state.set`、`stop`、`audio.begin`／`audio.end`＋SCA1 二進位影格
+- 觸控 **TALK**：約 3 秒收音上行（`wake.detected`→`audio.begin`→PCM→`audio.end`）
+- 觸控 **STOP**：立即停喇叭／收音，送 `dialogue.cancel`＋`stop`（即使離線也能停本機）
+- UI：全螢幕臉為主；頂部狀態、左下 TALK、右下 STOP
 - Pi 離線：顯示 offline、本機 IdleMotion，自動重連；可回 Launcher
-- 退出：`device.mode=launcher`、關閉 socket、`resetAvatar`、停馬達
+- 退出：釋放 Codec、`device.mode=launcher`、關閉 socket、`resetAvatar`、停馬達
 
 ## 建置期 `.env`（本機，勿提交）
 
@@ -40,18 +41,19 @@ namespace `companion`（執行期優先於建置預設）：
 
 若 NVS 已寫過舊 URL，只改 `.env` 重編不會覆蓋；需清 NVS 或之後用設定頁更新。
 
-## 不做（留給後續 Phase）
+## 不做（留給後續／實機）
 
-- 音訊上行／下行、喚醒詞、雲端 STT/LLM/TTS
-- `boot_mode` 開機直入
-- microSD 設定頁
-- 完整活動動畫素材（目前以表情＋字幕＋輕轉頭代替）
+- 真實雲端 STT／TTS（無金鑰僅 mock）
+- 裝置端 ESP-SR 常駐喚醒（見 `docs/companion/19_PHASE2_WAKE_AUDIO.md`）
+- `boot_mode` 開機直入、microSD 設定頁
+- 宣稱 20 輪環回／喚醒詞 ≥8/10 達標（需實機）
 
 ## 生命週期清理
 
 | 資源 | onOpen | onClose |
 |---|---|---|
-| LVGL UI / STOP 鈕 | 建立 | destroy |
+| LVGL UI / TALK／STOP | 建立 | destroy |
 | DefaultAvatar + modifiers | 建立 | clear + resetAvatar |
+| AudioSession / Codec | 連線後可用 | stopAll + releaseCodec |
 | WebSocket | 連線 | stop + device.mode inactive |
 | 馬達 | 可被指令驅動 | stop + goHome |

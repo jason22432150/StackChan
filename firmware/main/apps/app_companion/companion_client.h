@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #pragma once
+#include "companion_audio_frames.h"
 #include "companion_protocol.h"
 #include <atomic>
 #include <cstdint>
@@ -47,7 +48,9 @@ public:
     }
 
     void sendText(const std::string& json);
+    void sendBinary(const uint8_t* data, size_t len);
     bool popCommand(Command& out);
+    bool popAudioFrame(AudioFrame& out);
     LinkState linkState() const
     {
         return _link_state.load();
@@ -73,9 +76,12 @@ private:
     std::string _device_id;
     std::string _session_id;
 
+    void enqueue_audio(AudioFrame frame);
+
     std::unique_ptr<WebSocket> _ws;
     mutable std::mutex _mutex;
     std::deque<Command> _queue;
+    std::deque<AudioFrame> _audio_queue;
     std::atomic<LinkState> _link_state{LinkState::Idle};
     std::atomic<uint32_t> _missed_heartbeats{0};
     std::atomic<uint32_t> _generation{0};

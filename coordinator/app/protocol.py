@@ -50,7 +50,7 @@ MOTION_YAW_DEG_LIMIT = (-45.0, 45.0)
 MOTION_PITCH_DEG_LIMIT = (-20.0, 30.0)
 MOTION_SPEED_LIMIT = (50, 400)
 
-# Companion 活動連線才可下發的 UI／動作指令
+# Companion 活動連線才可下發的 UI／動作／音訊指令
 PUSH_TYPES = frozenset(
     {
         "text.show",
@@ -65,6 +65,8 @@ PUSH_TYPES = frozenset(
         "hello.ok",
         "heartbeat",
         "ack",
+        "audio.begin",
+        "audio.end",
     }
 )
 
@@ -80,6 +82,8 @@ DEVICE_INBOUND_TYPES = frozenset(
         "playback.done",
         "pet.activity.completed",
         "wake.detected",
+        "audio.begin",
+        "audio.end",
     }
 )
 
@@ -207,3 +211,22 @@ def validate_push_command(envelope: Envelope, *, max_text_chars: int = MAX_TEXT_
         action = p.get("action")
         if action not in ALLOWED_ANIMATIONS and action not in {"idle", "sleep", "read", "work", "eat", "walk"}:
             raise ProtocolError("bad_activity", f"活動不在白名單: {action}")
+    elif envelope.type in {"audio.begin", "audio.end"}:
+        stream_id = p.get("stream_id")
+        if not isinstance(stream_id, int) or stream_id < 0:
+            raise ProtocolError("bad_audio", "stream_id 必須為非負整數")
+
+
+def validate_audio_begin(envelope: Envelope) -> None:
+    if envelope.type != "audio.begin":
+        raise ProtocolError("bad_type", "需要 audio.begin")
+    p = envelope.payload
+    codec = p.get("codec", "pcm16le")
+    if codec not in {"pcm16le", "opus", "PCM16_LE"}:
+        raise ProtocolError("bad_codec", f"不支援 codec={codec}")
+    sample_rate = p.get("sample_rate", 24000)
+    channels = p.get("channels", 1)
+    if not isinstance(sample_rate, int) or sample_rate not in {8000, 16000, 24000, 48000}:
+        raise ProtocolError("bad_sample_rate", "sample_rate 不支援")
+    if not isinstance(channels, int) or channels not in {1, 2}:
+        raise ProtocolError("bad_channels", "channels 僅支援 1/2")

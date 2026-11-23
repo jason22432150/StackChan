@@ -58,6 +58,8 @@ MsgType ParseMsgType(std::string_view type)
     if (type == "state.set") return MsgType::StateSet;
     if (type == "pet.state") return MsgType::PetState;
     if (type == "stop") return MsgType::Stop;
+    if (type == "audio.begin") return MsgType::AudioBegin;
+    if (type == "audio.end") return MsgType::AudioEnd;
     return MsgType::Unknown;
 }
 
@@ -154,6 +156,20 @@ std::optional<Command> ParseCommand(std::string_view json, std::string* error_co
         case MsgType::PetState:
             cmd.name = payload["action"].is<const char*>() ? payload["action"].as<const char*>() : "idle";
             break;
+        case MsgType::AudioBegin:
+            cmd.stream_id   = payload["stream_id"] | 0;
+            cmd.sample_rate = payload["sample_rate"] | 24000;
+            cmd.channels    = payload["channels"] | 1;
+            if (payload["turn_id"].is<const char*>()) {
+                cmd.turn_id = payload["turn_id"].as<const char*>();
+            }
+            break;
+        case MsgType::AudioEnd:
+            cmd.stream_id = payload["stream_id"] | 0;
+            if (payload["turn_id"].is<const char*>()) {
+                cmd.turn_id = payload["turn_id"].as<const char*>();
+            }
+            break;
         case MsgType::Stop:
         case MsgType::Heartbeat:
         case MsgType::Ack:
@@ -238,6 +254,47 @@ std::string MakeAckJson(std::string_view reply_to, bool ok)
     std::snprintf(payload, sizeof(payload), R"({"reply_to":"%.*s","ok":%s})", static_cast<int>(reply_to.size()),
                   reply_to.data(), ok ? "true" : "false");
     return FormatEnvelope("ack", "ack-1", payload);
+}
+
+std::string MakeAudioBeginJson(uint32_t stream_id, uint32_t sample_rate, int channels, std::string_view reason)
+{
+    char payload[160];
+    std::snprintf(payload, sizeof(payload),
+                  R"({"stream_id":%u,"codec":"pcm16le","sample_rate":%u,"channels":%d,"reason":"%.*s"})",
+                  static_cast<unsigned>(stream_id), static_cast<unsigned>(sample_rate), channels,
+                  static_cast<int>(reason.size()), reason.data());
+    return FormatEnvelope("audio.begin", "audio-begin-1", payload);
+}
+
+std::string MakeAudioEndJson(uint32_t stream_id, std::string_view reason)
+{
+    char payload[96];
+    std::snprintf(payload, sizeof(payload), R"({"stream_id":%u,"reason":"%.*s"})", static_cast<unsigned>(stream_id),
+                  static_cast<int>(reason.size()), reason.data());
+    return FormatEnvelope("audio.end", "audio-end-1", payload);
+}
+
+std::string MakeDialogueCancelJson(std::string_view turn_id, std::string_view reason)
+{
+    char payload[128];
+    std::snprintf(payload, sizeof(payload), R"({"turn_id":"%.*s","reason":"%.*s"})", static_cast<int>(turn_id.size()),
+                  turn_id.data(), static_cast<int>(reason.size()), reason.data());
+    return FormatEnvelope("dialogue.cancel", "cancel-1", payload);
+}
+
+std::string MakeWakeDetectedJson(std::string_view source)
+{
+    char payload[64];
+    std::snprintf(payload, sizeof(payload), R"({"source":"%.*s"})", static_cast<int>(source.size()), source.data());
+    return FormatEnvelope("wake.detected", "wake-1", payload);
+}
+
+std::string MakePlaybackDoneJson(uint32_t stream_id, std::string_view turn_id)
+{
+    char payload[128];
+    std::snprintf(payload, sizeof(payload), R"({"stream_id":%u,"turn_id":"%.*s"})", static_cast<unsigned>(stream_id),
+                  static_cast<int>(turn_id.size()), turn_id.data());
+    return FormatEnvelope("playback.done", "play-done-1", payload);
 }
 
 }  // namespace companion
