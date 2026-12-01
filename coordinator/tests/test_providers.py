@@ -36,5 +36,7 @@ def test_active_provider_ping(client):
     response = client.get("/api/providers/active/ping")
     assert response.status_code == 200
     body = response.json()
+    assert body["ok"] is True
     assert body["provider"] == "provider_a"
     assert body["pet_action"] in ALLOWED_PET_ACTIONS
+    assert body["mode"] == "mock"

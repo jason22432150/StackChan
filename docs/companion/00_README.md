@@ -45,6 +45,7 @@
 | `10_DECISIONS_v2.3.md` | 8 項決策與舊版差異 |
 | `18_PHASE1_FIELD_ISSUES.md` | Phase 1 實機問題、根因與解法紀錄 |
 | `19_PHASE2_WAKE_AUDIO.md` | Phase 2 喚醒／音訊路徑決策與未驗證項 |
+| `20_PHASE3_AI_PET.md` | Phase 3 多模型／興趣／planner 交付紀錄 |
 
 ## 狀態說明
 「已確認」表示確認源碼存在基礎，不代表完成實機驗證；「設計」表示開發目標。**目前尚未修改 GitHub，未燒錄或測試硬體。**
@@ -94,3 +95,4 @@
 - [`17_DEPLOYMENT_RUNBOOK.md`](./17_DEPLOYMENT_RUNBOOK.md)
 - [`18_PHASE1_FIELD_ISSUES.md`](./18_PHASE1_FIELD_ISSUES.md) — Phase 1 實機問題／原因／解法
 - [`19_PHASE2_WAKE_AUDIO.md`](./19_PHASE2_WAKE_AUDIO.md) — Phase 2 喚醒／音訊決策
+- [`20_PHASE3_AI_PET.md`](./20_PHASE3_AI_PET.md) — Phase 3 多模型與 AI 寵物

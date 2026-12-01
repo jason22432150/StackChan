@@ -10,6 +10,10 @@ from .base import ALLOWED_PET_ACTIONS, LlmProvider, PetActionProposal, ReplyResu
 class MockProviderA(LlmProvider):
     name = "provider_a"
 
+    @property
+    def is_mock(self) -> bool:
+        return True
+
     async def generate_reply(self, context: dict[str, Any], user_text: str) -> ReplyResult:
         _ = context
         return ReplyResult(
@@ -33,6 +37,10 @@ class MockProviderA(LlmProvider):
 
 class MockProviderB(LlmProvider):
     name = "provider_b"
+
+    @property
+    def is_mock(self) -> bool:
+        return True
 
     async def generate_reply(self, context: dict[str, Any], user_text: str) -> ReplyResult:
         _ = context

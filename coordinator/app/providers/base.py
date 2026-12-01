@@ -41,13 +41,18 @@ class PetActionProposal:
 
 
 class LlmProvider(ABC):
-    """至少兩個真實 Provider 的共同介面；Phase 0 使用 mock 實作。"""
+    """至少兩個真實 Provider 的共同介面；無金鑰時使用 mock 實作。"""
 
     name: str
 
+    @property
+    def is_mock(self) -> bool:
+        """True 表示本機假 Provider，不計入雲端每日額度。"""
+        return False
+
     @abstractmethod
     async def generate_reply(self, context: dict[str, Any], user_text: str) -> ReplyResult:
-        """依使用者文字產生回覆（Phase 0 mock 不連外）。"""
+        """依使用者文字產生回覆（mock 不連外）。"""
 
     @abstractmethod
     async def choose_pet_action(self, context: dict[str, Any]) -> PetActionProposal:

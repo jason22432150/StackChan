@@ -96,7 +96,17 @@ class AudioPipeline:
         await push_json(make_envelope("state.set", {"state": "THINKING"}).to_dict())
         user_text = mock_stt(pcm, sample_rate=sample_rate)
         provider = get_provider(self.active_provider)
-        reply = await provider.generate_reply({}, user_text)
+        try:
+            reply = await provider.generate_reply({}, user_text)
+        except Exception as exc:  # noqa: BLE001 — 雲端失敗改短句，避免背景 task 未捕捉例外
+            logger.warning("generate_reply failed (%s), use fallback text", type(exc).__name__)
+            from app.providers.base import ReplyResult
+
+            reply = ReplyResult(
+                text="（雲端忙碌，我先安靜一下。）",
+                provider=provider.name,
+                meta={"mock": False, "fallback": True},
+            )
 
         async with self._lock:
             if self._generation != gen or self._turn is None or self._turn.cancelled or self._turn.turn_id != turn_id:

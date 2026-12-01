@@ -1,7 +1,7 @@
 # StackChan Companion Coordinator（Raspberry Pi）
 
 單一 Python 服務：FastAPI + asyncio + SQLite + systemd。  
-**Phase 2** 在 Phase 1 控制通道之上加入雙向 PCM 音訊管線（mock STT／LLM／TTS）、取消與過期丟棄。
+**Phase 3** 提供多模型切換、寵物興趣、AI planner（白名單＋本機 fallback）、長期記憶 API。
 
 ## 本機執行（開發）
 
@@ -14,27 +14,26 @@ pytest
 uvicorn app.main:app --host 127.0.0.1 --port 8765
 ```
 
-- `GET /health`（`phase: 2`）
-- `WS /ws/device`（可加 `?token=` 或 Header `X-StackChan-Token`）
-  - JSON：hello／heartbeat／audio.begin／audio.end／stop／dialogue.cancel／wake.detected
-  - Binary：SCA1 PCM16 LE 影格
-- `POST /api/device/push`：測試下發 `text.show` / `motion.set` 等
+### 主要端點
 
-## 設定
+| 方法 | 路徑 | 說明 |
+|---|---|---|
+| GET | `/health` | `phase: 3`、`provider_modes` |
+| GET | `/api/status` | 寵物狀態／興趣／今日用量 |
+| GET/PATCH | `/api/config` | 讀取／切換 `active_provider`（不刷機） |
+| POST | `/api/pet/plan` | AI 或 local 選活動；可選 `push` |
+| GET/POST | `/api/pet/interests*` | 查詢／bump／reset |
+| GET/POST/DELETE | `/api/memories*` | 查看／新增／刪除／清空 |
+| WS | `/ws/device` | 控制＋SCA1 音訊 |
 
-- 複製 `config.example.yaml` 為 `config.yaml`（可選）
-- `STACKCHAN_DEVICE_TOKEN` 可覆寫 `device.token`
-- API Key 只放環境變數或本機 `.env`，**禁止提交 Git**
+## 多模型（無金鑰＝mock）
+
+見 `.env.example`：`PROVIDER_A_*` / `PROVIDER_B_*`（或 `OPENAI_API_KEY` / `GEMINI_API_KEY`）。  
+未設定金鑰時永遠走 mock，單元測試不連外。
 
 ## 安全
 
 - 僅供信任 LAN；不要 Port Forward
-- 無 Companion 活動會話時拒絕 UI／動作／音訊推送（模式隔離）
-- 不寫入任何 ESP32 eFuse
-- 無金鑰時僅 mock，不連真實雲端
-- 本階段不自動部署 systemd、不自動燒錄韌體
-
-## 喚醒策略（Phase 2）
-
-- 預設：**觸控為第一入口**；Pi `WakeWordDetector` 為可測 stub
-- 詳見 `docs/companion/19_PHASE2_WAKE_AUDIO.md`
+- 金鑰只在 Pi 環境變數；禁止進 Git／韌體
+- 寵物活動必經白名單；超額／雲端失敗 → 本機加權 fallback
+- 不寫入任何 ESP32 eFuse；本階段不自動燒錄

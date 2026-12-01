@@ -8,11 +8,12 @@ def test_health_ok(client):
     assert response.status_code == 200
     body = response.json()
     assert body["ok"] is True
-    assert body["phase"] == 2
+    assert body["phase"] == 3
     assert body["interest_count"] == 5
-    assert body["schema_version"] == 1
+    assert body["schema_version"] == 2
     assert "provider_a" in body["providers"]
     assert "provider_b" in body["providers"]
+    assert body["provider_modes"]["provider_a"] in {"mock", "cloud"}
     assert "device" in body
     assert "can_push" in body["device"]
 

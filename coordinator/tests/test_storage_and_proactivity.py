@@ -15,10 +15,17 @@ def test_storage_initializes_interests(tmp_path):
     db = tmp_path / "t.db"
     storage = Storage(db)
     try:
-        assert storage.get_schema_version() == 1
+        assert storage.get_schema_version() == 2
         interests = storage.list_interests()
         assert set(interests) == {"reading", "coding", "food", "exploration", "creative"}
         assert all(score == 50 for score in interests.values())
+        storage.update_pet_state(energy=40, current_action="read")
+        assert storage.get_pet_state()["energy"] == 40
+        mid = storage.add_memory(kind="note", summary="喜歡安靜看書")
+        assert mid > 0
+        assert len(storage.list_memories()) == 1
+        storage.clear_memories()
+        assert storage.list_memories() == []
     finally:
         storage.close()
 
