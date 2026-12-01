@@ -20,6 +20,7 @@ from app.memory import MemoryService
 from app.pet import load_pet_state
 from app.pet_interests import INTEREST_LABELS_ZH, InterestEngine
 from app.pet_planner import PetPlanner
+from app.proactive_policy import ProactivePolicy
 from app.protocol import make_envelope, parse_envelope
 from app.providers import get_provider, provider_mode
 from app.storage import Storage
@@ -241,6 +242,19 @@ async def plan_pet_action(
     seed = body.get("seed")
     rng = random.Random(int(seed)) if isinstance(seed, int) else None
 
+    # No autonomous cloud call or delivery when the current device is unavailable/busy.
+    session_id = _device_hub.session.session_id
+    def available() -> bool:
+        return (
+            session_id is not None
+            and session_id == _device_hub.session.session_id
+            and _device_hub.can_push_companion_ui()
+            and not _device_hub.pipeline.has_active_turn
+        )
+
+    if push and not available():
+        return JSONResponse({"ok": False, "error": "not_idle_companion"}, status_code=409)
+
     planner = PetPlanner(
         storage,
         timezone=settings.app.timezone,
@@ -255,13 +269,27 @@ async def plan_pet_action(
 
     push_result: dict[str, Any] | None = None
     if push:
-        # 僅 Companion 活動連線可收；失敗不回滾本機狀態
+        # Recheck after the asynchronous provider call; never overwrite dialogue state.
+        def policy() -> ProactivePolicy:
+            cfg = settings.proactivity
+            return ProactivePolicy(
+                storage.db_path, tz=settings.app.timezone,
+                quiet_start=cfg.quiet_hours.start, quiet_end=cfg.quiet_hours.end,
+                focus=cfg.focus_mode, voice_max=cfg.voice_max_per_day,
+                voice_interval=cfg.voice_min_interval_minutes,
+                bubble_interval=cfg.bubble_min_interval_minutes,
+            )
+
+        current_policy = policy()
+        quiet = current_policy.quiet(datetime.now(ZoneInfo(settings.app.timezone)))
+        animation = _animation_name(proposal.action)
+        if (quiet or current_policy.focus) and animation in {"walk", "look_around", "celebrate", "explore"}:
+            animation = "idle"
         envelopes = [
-            make_envelope("state.set", {"state": "IDLE"}),
             make_envelope(
                 "animation.play",
                 {
-                    "name": _animation_name(proposal.action),
+                    "name": animation,
                     "duration_ms": proposal.duration_s * 1000,
                     "loop": False,
                 },
@@ -280,6 +308,20 @@ async def plan_pet_action(
             )
         push_result = {"ok": True, "sent": []}
         for env in envelopes:
+            if not available():
+                push_result["ok"] = False
+                push_result["sent"].append({"type": env.type, "ok": False, "error": "not_idle_companion"})
+                break
+            current_policy = policy()
+            now = datetime.now(ZoneInfo(settings.app.timezone))
+            if env.type == "animation.play" and (current_policy.focus or current_policy.quiet(now)):
+                if env.payload.get("name") in {"walk", "look_around", "celebrate", "explore"}:
+                    env.payload["name"] = "idle"
+            if env.type == "text.show":
+                reason = current_policy.reserve("bubble", active=available(), busy=_device_hub.pipeline.has_active_turn, now=now)
+                if reason != "ok":
+                    push_result["sent"].append({"type": env.type, "ok": False, "error": reason})
+                    continue
             one = await _device_hub.push(env)
             push_result["sent"].append({"type": env.type, **one})
             if not one.get("ok"):

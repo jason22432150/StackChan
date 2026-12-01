@@ -156,6 +156,10 @@ class PetPlanner:
 
         if prefer_ai and not over_quota:
             try:
+                # Count attempts, including failures and invalid outputs, before awaiting cloud.
+                # Mock providers never consume cloud quota.
+                if not getattr(provider, "is_mock", False):
+                    self.storage.increment_usage(self._today(), pet_plans=1)
                 raw = await provider.choose_pet_action(context)
                 proposal = validate_proposal(
                     raw,
@@ -167,9 +171,6 @@ class PetPlanner:
                     source = "local_fallback"
                 else:
                     source = "ai"
-                    # 僅真實雲端計入每日額度；mock 開發不應吃光 quota
-                    if not provider.is_mock:
-                        self.storage.increment_usage(self._today(), pet_plans=1)
             except Exception as exc:  # noqa: BLE001 — 雲端失敗必須可回退
                 logger.warning("AI choose_pet_action 失敗（%s），改用 local fallback", type(exc).__name__)
                 source = "offline_fallback"

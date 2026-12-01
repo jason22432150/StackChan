@@ -116,7 +116,6 @@ class DeviceWsHub:
         except WebSocketDisconnect:
             logger.info("device websocket disconnected")
         finally:
-            await self.pipeline.cancel(reason="disconnect")
             await self._clear_if_current(websocket)
 
     def _authorize(self, token: str | None) -> bool:
@@ -143,6 +142,7 @@ class DeviceWsHub:
         if envelope.type == "hello":
             async with self._lock:
                 old = self.session.websocket
+                await self.pipeline.cancel(reason="session_replaced")
                 self.session.device_id = str(envelope.payload["device_id"])
                 self.session.session_id = secrets.token_hex(8)
                 self.session.mode = str(envelope.payload.get("mode", "companion"))
@@ -172,9 +172,13 @@ class DeviceWsHub:
             )
             return
 
+        if self.session.websocket is not websocket:
+            await self._send(websocket, make_envelope("ack", {"ok": False, "reply_to": envelope.id, "error": "not_current_session"}))
+            return
+
         if envelope.type == "device.mode":
             self.set_mode(str(envelope.payload["mode"]), active=bool(envelope.payload["active"]))
-            if not self.session.active:
+            if not self.can_push_companion_ui():
                 await self.pipeline.cancel(reason="mode_change")
             await self._send(websocket, make_envelope("ack", {"ok": True, "reply_to": envelope.id}))
             return
@@ -192,6 +196,10 @@ class DeviceWsHub:
                     msg_id=f"hb-{envelope.id}",
                 ),
             )
+            return
+
+        if not self.can_push_companion_ui():
+            await self._send(websocket, make_envelope("ack", {"ok": False, "reply_to": envelope.id, "error": "not_companion"}))
             return
 
         if envelope.type == "audio.begin":
@@ -286,6 +294,7 @@ class DeviceWsHub:
     async def _clear_if_current(self, websocket: WebSocket) -> None:
         async with self._lock:
             if self.session.websocket is websocket:
+                await self.pipeline.cancel(reason="disconnect")
                 self.session.websocket = None
                 self.session.active = False
                 self.session.mode = "offline"

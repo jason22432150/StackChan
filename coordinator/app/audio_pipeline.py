@@ -45,6 +45,11 @@ class AudioPipeline:
     def current_turn_id(self) -> str | None:
         return self._turn.turn_id if self._turn else None
 
+    @property
+    def has_active_turn(self) -> bool:
+        # Until explicit STOP/session reset, do not assume the device finished playback.
+        return self._turn is not None and not self._turn.cancelled
+
     async def begin_uplink(self, *, stream_id: int, sample_rate: int, channels: int, codec: str, reason: str) -> str:
         async with self._lock:
             # 新回合取代舊回合
